@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Energy Booster</title>
+  <link href="https://fonts.googleapis.com/css2?family=Gaegu&family=Indie+Flower&family=Pixelify+Sans:wght@400..700&display=swap" rel="stylesheet">
+  <!-- ========== CSS: how things look and move ========== -->
+  <style>
+    body { margin: 0; background: #2b2118; font-family: "Gaegu", "Pixelify Sans", cursive; }
+
+    /* The "phone screen". Keep the same shape as drawings (402 x 874) */
+    #game {
+      position: relative;
+      width: min(100vw, 46vh);
+      aspect-ratio: 402 / 874;
+      margin: auto;
+      overflow: hidden;
+      container-type: inline-size;   /* lets the size text with "cqw" (% of game width) */
+    }
+
+    /* Every drawing is the same size to stack them on top of each other */
+    .layer { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; }
+
+    /* Anything marked "hidden" is not shown */
+    [hidden] { display: none !important; }
+
+    /* Darkens the bedroom so the fridge and can stand out */
+    #dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); }
+
+    /* Buttons and speech bubble */
+    button, #bubble {
+      position: absolute;
+      left: 50%;
+      translate: -50% 0;             /* centers it */
+      white-space: nowrap;
+      background: rgb(76, 83, 110);
+      color: rgb(255, 255, 255);
+      border: 3px solid black;
+      border-radius: 18px;
+      font-family: inherit;
+      font-size: 5cqw;
+      padding: 2cqw 5cqw;
+    }
+    button { cursor: pointer; }
+    button:hover { background: #fff3a6; }
+    button:active { scale: 0.9; }   /* squish when pressed */
+
+    #bubble { top: 61%; left: 50%; text-align: center;}
+    #yes    { top: 91%; }
+    #openFridge { top: 71%; }
+    #sip    { top: 71%; }
+    #again  { top: 78%; }
+    #mute   { top: 2%; left: 85%; font-size: 3.5cqw; padding: 1cqw 2cqw; }
+
+    /* The note sits on the blank part of the can label */
+    #note {
+      position: absolute;
+      left: 30%; top: 36%; width: 41%; height: 24%;
+      overflow-y: auto;              /* long notes can scroll */
+      text-align: center;
+      font-size: 4.7cqw;
+      color: black;
+      font-weight: 600;
+    }
+
+    /* Animation: the fridge drops in from above */
+    #fridgeClosed { animation: drop 0.8s ease-in; }
+    @keyframes drop { from { transform: translateY(-100%); } }
+
+    /* Animation: things "pop" into place */
+    #fridgeOpen, #can { animation: pop 0.4s ease-out; }
+    @keyframes pop { from { scale: 0.85; } }
+
+    /* The can squishes flat and back, which looks like a spin */
+    #can { transition: transform 0.25s; }
+  </style>
+</head>
+
+<body>
+
+  <!-- ========== HTML: the things on the screen ========== -->
+  <div id="game">
+    <!-- Background (always showing) -->
+    <img class="layer" src="bedroom.png" alt="Bedroom">
+    <div id="dim" hidden></div>
+
+    <!-- Drawings that appear later -->
+    <img class="layer" id="fridgeClosed" src="fridge-closed.png" alt="Closed fridge" hidden>
+    <img class="layer" id="fridgeOpen" src="fridge-open.png" alt="Open fridge" hidden>
+    <img class="layer" id="can" src="can-front.png" alt="Can" hidden>
+
+    <!-- Words and buttons -->
+    <div id="bubble">Need Energy?<br>₍^. .^₎⟆</div>
+    <button id="yes">Yes</button>
+    <button id="openFridge" hidden>Open Fridge</button>
+    <button id="sip" hidden>Open an Energy Can</button>
+    <div id="note" hidden></div>
+    <button id="again" hidden>Save the rest for later</button>
+    <button id="mute">Sound off</button>
+  </div>
+
+  <!-- ========== JavaScript: what happens when you tap ========== -->
+  <script>
+    // TESTING ONLY: remove the two slashes on the next line to reset seen notes
+    // on every reload. Reminder: Put them back before giving the gift.
+     localStorage.removeItem("usedNotes");
+
+    // ----- 1. SETTINGS -----
+    // Paste Google Sheet link between the quotes.
+    // Sheet: column A = note, column B = song link (optional). Row 1 = headings.
+    // File > Share > Publish to web > choose "Tab-separated values (.tsv)"
+    const SHEET_LINK = "https://docs.google.com/spreadsheets/d/e/2PACX-1vR0wVy7DzMnQAvNN9olVrC8Bufa-joj-mS1O3gyhbOPX_mDHYpIzWt9SZc8KkoU5fCNeBZN2VSJniK-/pub?gid=369058451&single=true&output=tsv";
+
+     // filled with notes from the Google Sheet
+    let notes = [];
+
+    // ----- 2. GRAB THINGS FROM THE PAGE -----
+    // This shortcut finds something by its id
+    function get(id) {
+      return document.getElementById(id);
+    }
+
+    // ----- 3. SOUNDS -----
+    // Put these files in your folder. If one is missing, it just stays quiet.
+    const music = new Audio("music.mp3");
+    const clickSound = new Audio("click.mp3");
+    const hoverSound = new Audio("hover.mp3");
+    const fridgeSound = new Audio("fridge.mp3");
+    const sipSound = new Audio("sip.mp3");
+    music.loop = true;      // repeat forever
+    music.volume = 1;     // 0 is silent, 1 is loudest
+
+    let muted = false;
+
+    function play(sound) {
+      if (muted) return;
+      sound.currentTime = 0;              // start from the beginning
+      sound.play().catch(function () {}); // ignore if the browser blocks it
+    }
+
+    // Play a sound when the mouse hovers over any button (computers only)
+    document.querySelectorAll("button").forEach(function (button) {
+      button.onpointerenter = function () { play(hoverSound); };
+    });
+
+    get("mute").onclick = function () {
+      muted = !muted;          // flip between true and false
+      music.muted = muted;
+      get("mute").textContent = muted ? "Sound on" : "Sound off";
+    };
+
+    // ----- 4. LOAD NOTES FROM THE GOOGLE SHEET -----
+    async function loadNotes() {
+      if (SHEET_LINK === "") return;       
+      try {
+        const response = await fetch(SHEET_LINK);
+        if (!response.ok) return;
+        const text = await response.text();
+        const rows = text.split("\n").slice(1);   // skip the heading row
+        const sheetNotes = [];
+        rows.forEach(function (row) {
+          const columns = row.split("\t");        // \t means "tab"
+          const noteText = columns[0].trim();
+          const songLink = (columns[1] || "").trim();
+          if (noteText !== "") {
+            sheetNotes.push({ text: noteText, song: songLink });
+          }
+        });
+        if (sheetNotes.length > 0) notes = sheetNotes;
+        alert(sheetNotes.length + " notes loaded");
+      } catch (error) {
+        console.log("Could not load the Sheet:", error);
+        alert("Sheet failed: " + error);
+      }
+    }
+    loadNotes();
+
+    // ----- 5. HOME SCREEN: tap "Yes" -----
+    get("yes").onclick = function () {
+      play(clickSound);
+      play(music);                 // music can only start after a tap
+      get("bubble").hidden = true;
+      get("yes").hidden = true;
+      get("dim").hidden = false;
+      get("fridgeClosed").hidden = false;   // the drop animation starts
+
+      // wait for the drop to finish, then show the next button
+      setTimeout(function () {
+        get("openFridge").hidden = false;
+      }, 800);
+    };
+
+    // ----- 5B. CLOSED FRIDGE: tap "Open fridge" -----
+    get("openFridge").onclick = function () {
+      play(fridgeSound);
+      get("openFridge").hidden = true;
+      get("fridgeClosed").hidden = true;
+      get("fridgeOpen").hidden = false;
+      get("sip").hidden = false;
+    };
+
+    // ----- 6. FRIDGE SCREEN: tap "Open an energy can" -----
+    get("sip").onclick = function () {
+      play(sipSound);
+      get("sip").hidden = true;
+      get("fridgeOpen").hidden = true;
+      get("can").hidden = false;          // front of the can pops up
+
+      // after 1 second, squish the can flat
+      setTimeout(function () {
+        get("can").style.transform = "scaleX(0)";
+      }, 1000);
+
+      // while it is flat, swap to the back and unsquish
+      setTimeout(function () {
+        get("can").src = "can-back.png";
+        get("can").style.transform = "scaleX(1)";
+      }, 1250);
+
+      // once the spin is done, show the note
+      setTimeout(showNote, 1550);
+    };
+
+    // ----- 7. NOTE SCREEN -----
+    function showNote() {
+      // pick a random note from the list
+      // get the list of notes already seen (empty the first time)
+      const used = JSON.parse(localStorage.getItem("usedNotes") || "[]");
+
+      // keep only the notes that are not on that list
+      const unused = notes.filter(function (note) {
+        return !used.includes(note.text);
+      });
+
+      // message to show when there are no new notes left
+      let chosen = { text: "The can is empty! Refill coming soon.", song: "" };
+
+      if (unused.length > 0) {
+        // pick a random new note and remember it
+        if (used.length < 2) {
+          chosen = unused[0];   // very first note is row 2
+        } else {
+          chosen = unused[Math.floor(Math.random() * unused.length)];
+        }
+        used.push(chosen.text);
+        localStorage.setItem("usedNotes", JSON.stringify(used));
+      }
+
+      const noteBox = get("note");
+      noteBox.textContent = chosen.text;
+
+      // add a song link if this note has one
+      if (chosen.song.startsWith("https://")) {
+        const link = document.createElement("a");
+        link.href = chosen.song;
+        link.target = "_blank";           // open in a new tab
+        link.textContent = "Play this song";
+        link.style.display = "block";
+        link.onclick = function () { music.pause(); };
+        noteBox.appendChild(link);
+      }
+
+      noteBox.hidden = false;
+      get("again").hidden = false;
+    }
+
+    // ----- 8. GO BACK HOME -----
+    get("again").onclick = function () {
+      play(clickSound);
+      get("again").hidden = true;
+      get("note").hidden = true;
+      get("can").hidden = true;
+      get("can").src = "can-front.png";   // reset to the front
+      get("dim").hidden = true;
+      get("bubble").hidden = false;
+      get("yes").hidden = false;
+      if (!muted) music.play().catch(function () {});
+    };
+  </script>
+</body>
+</html>
