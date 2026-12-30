@@ -329,6 +329,7 @@ function showHome(yesOrNo) {
 
 get("binButton").onclick = function () {
   play(clickSound);
+  if (music.paused) music.play().catch(function () {});   // start the music
   oldNotes = JSON.parse(localStorage.getItem("usedNotes") || "[]").reverse();
   page = 0;
   showHome(false);
