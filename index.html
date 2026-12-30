@@ -85,6 +85,7 @@
     #older { top: 72%; left: 28%; }
     #newer { top: 72%; left: 72%; }
     #closeBin { top: 82%; }
+    #restart { top: 8%; left: 13%; font-size: 3.5cqw; padding: 1cqw 2cqw; }
   </style>
 </head>
 
@@ -110,6 +111,7 @@
     <button id="again" hidden>Save the rest for later</button>
     <button id="mute">Sound off</button>
     <button id="binButton">♻️</button>
+    <button id="restart">↻ Restart</button>
     <div id="binNote" hidden></div>
     <button id="older" hidden>← Older</button>
     <button id="newer" hidden>Newer →</button>
@@ -199,6 +201,7 @@
       get("bubble").hidden = true;
       get("yes").hidden = true;
       get("binButton").hidden = true;
+      get("restart").hidden = true;
       get("dim").hidden = false;
       get("fridgeClosed").hidden = false;   // the drop animation starts
 
@@ -293,6 +296,7 @@
       get("bubble").hidden = false;
       get("yes").hidden = false;
       get("binButton").hidden = false;
+      get("restart").hidden = false;
       if (!muted) music.play().catch(function () {});
     };
 
@@ -325,6 +329,7 @@ function showHome(yesOrNo) {
   get("bubble").hidden = !yesOrNo;
   get("yes").hidden = !yesOrNo;
   get("binButton").hidden = !yesOrNo;
+  get("restart").hidden = !yesOrNo;
 }
 
 get("binButton").onclick = function () {
@@ -348,6 +353,22 @@ get("closeBin").onclick = function () {
   get("closeBin").hidden = true;
   showHome(true);
 };
+
+// ----- 10. RESTART NOTES (needs a password) -----
+const PASSWORD = "goat888";
+
+get("restart").onclick = function () {
+  const typed = prompt("Enter the password to restart the notes:");
+  if (typed === null) return;      // he tapped Cancel
+
+  if (typed === PASSWORD) {
+    localStorage.removeItem("usedNotes");
+    alert("Refilled! All notes are back.");
+  } else {
+    alert("Wrong password!");
+  }
+};
+
   </script>
 </body>
 </html>
