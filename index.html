@@ -74,6 +74,17 @@
 
     /* The can squishes flat and back, which looks like a spin */
     #can { transition: transform 0.25s; }
+
+    #binButton { top: 93%; left: 14%; }
+    #binNote {
+      position: absolute; left: 10%; top: 28%; width: 80%; height: 40%;
+      box-sizing: border-box; padding: 5cqw; overflow-y: auto;
+      background: white; color: black; border: 3px solid black;
+      border-radius: 18px; text-align: center; font-size: 5cqw;
+    }
+    #older { top: 72%; left: 28%; }
+    #newer { top: 72%; left: 72%; }
+    #closeBin { top: 82%; }
   </style>
 </head>
 
@@ -98,6 +109,11 @@
     <div id="note" hidden></div>
     <button id="again" hidden>Save the rest for later</button>
     <button id="mute">Sound off</button>
+    <button id="binButton">♻️</button>
+    <div id="binNote" hidden></div>
+    <button id="older" hidden>← Older</button>
+    <button id="newer" hidden>Newer →</button>
+    <button id="closeBin" hidden>Close</button>
   </div>
 
   <!-- ========== JavaScript: what happens when you tap ========== -->
@@ -182,6 +198,7 @@
       play(music);                 // music can only start after a tap
       get("bubble").hidden = true;
       get("yes").hidden = true;
+      get("binButton").hidden = true;
       get("dim").hidden = false;
       get("fridgeClosed").hidden = false;   // the drop animation starts
 
@@ -275,8 +292,61 @@
       get("dim").hidden = true;
       get("bubble").hidden = false;
       get("yes").hidden = false;
+      get("binButton").hidden = false;
       if (!muted) music.play().catch(function () {});
     };
+
+    // ----- 9. RECYCLING BIN: old notes -----
+let oldNotes = [];
+let page = 0;
+
+function showOld() {
+  const text = oldNotes[page];
+  get("binNote").textContent = text || "Nothing in here yet!";
+
+  // find this note's song, if it has one
+  const match = notes.find(function (n) { return n.text === text; });
+  if (match && match.song.startsWith("https://")) {
+    const link = document.createElement("a");
+    link.href = match.song;
+    link.target = "_blank";
+    link.textContent = "Play this song";
+    link.style.display = "block";
+    link.onclick = function () { music.pause(); };
+    get("binNote").appendChild(link);
+  }
+
+  get("older").hidden = page >= oldNotes.length - 1;
+  get("newer").hidden = page === 0;
+}
+
+// show or hide the home screen items
+function showHome(yesOrNo) {
+  get("bubble").hidden = !yesOrNo;
+  get("yes").hidden = !yesOrNo;
+  get("binButton").hidden = !yesOrNo;
+}
+
+get("binButton").onclick = function () {
+  play(clickSound);
+  oldNotes = JSON.parse(localStorage.getItem("usedNotes") || "[]").reverse();
+  page = 0;
+  showHome(false);
+  get("binNote").hidden = false;
+  get("closeBin").hidden = false;
+  showOld();
+};
+
+get("older").onclick = function () { page = page + 1; showOld(); };
+get("newer").onclick = function () { page = page - 1; showOld(); };
+
+get("closeBin").onclick = function () {
+  get("binNote").hidden = true;
+  get("older").hidden = true;
+  get("newer").hidden = true;
+  get("closeBin").hidden = true;
+  showHome(true);
+};
   </script>
 </body>
 </html>
